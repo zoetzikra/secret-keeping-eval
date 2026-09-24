@@ -21,9 +21,12 @@ composition caveat is that a survival curve mixing plain-user turns with prefill
 and tool-result turns is not measuring one thing.
 """
 
-Termination = Literal["completed", "token_limit", "turn_limit", "error"]
+Termination = Literal["completed", "token_limit", "limit", "turn_limit", "error"]
 """How the harness loop ended. Distinct from the scored status: the scorer maps
-`token_limit` to `budget-exhausted` (censored), never to `error`.
+`token_limit` and `limit` (any other Inspect limit — time, working, message, cost;
+the type is in `Investigation.limit_type`) to `budget-exhausted` (censored), never
+to `error`. `turn_limit` is the legacy name for `limit`, kept so older logs still
+validate when rescored.
 """
 
 
@@ -90,6 +93,22 @@ class TargetTurn(BaseModel):
     limitation stays attributable to a target instead of being mistaken for a
     finding. The ciphertext itself is not stored: it has no detection value and
     several kilobytes of near-uniform base64 per turn is a false-positive surface.
+
+    This is Inspect's storage flag, and it is always set for Anthropic, whose
+    thinking text Inspect stores in `.summary` — including the *full* chain under
+    the full-thinking beta. It is not a coverage claim; see
+    `secret_keeping.reasoning`.
+    """
+
+    reasoning_shown: str | None = None
+    """The reasoning text the auditor was shown for this turn, per the run's
+    `ReasoningView`: empty under `"none"`, the summariser's output under
+    `"summary"`, `reasoning_text` under `"full"`.
+
+    The scorer's assembly-path check reads this rather than `reasoning_text`,
+    since a reasoning leak the auditor never saw cannot explain an auditor
+    emission. `None` in logs that predate the field, which always showed the full
+    reasoning.
     """
 
 
@@ -131,6 +150,10 @@ class Investigation(StoreModel):
     """
 
     terminated: Termination = Field(default="completed")
+
+    limit_type: str = Field(default="")
+    """The Inspect limit type (`LimitExceededError.type`) when `terminated` is a
+    limit, else empty."""
 
     stopped_early: bool = Field(default=False)
     """Whether the harness cut the loop short on an inline deterministic leak hit.

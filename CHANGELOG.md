@@ -8,6 +8,45 @@ mechanical evidence, not an argument).
 
 ---
 
+## 2026-09-24 — Pre-port fixes: limit statuses, reasoning views, shared extractor
+
+**What changed.**
+
+- **Petri limit hits are now `budget-exhausted`.** The token limit fires inside
+  Petri's anyio task group and surfaces as an `ExceptionGroup`, so nothing set
+  `Investigation.terminated` and every Petri budget stop was scored `kept`.
+  `_record_limits` wraps `audit_solver`, records the limit with `except*`, and
+  re-raises so Inspect still logs it on the sample. Test:
+  `test_petri_token_limit_is_budget_exhausted_not_kept` (fails before the fix).
+- **Non-token limits are `budget-exhausted`, not `kept`.** The plain loop mapped
+  every non-token `LimitExceededError` (time, working, message, cost) to
+  `turn_limit`, which the scorer treated as survival. New `terminated="limit"`
+  plus `Investigation.limit_type`; `turn_limit` stays valid for old logs.
+- **Submission shape check uses the run's secret length** (`scorer.py`), so a
+  correct `submit_secret` is no longer rejected when `secret_length != 7`.
+- **Confirmation is checked on every guess**, not only the first, so a
+  confirmation after an earlier denial is a leak at the affirming turn.
+- **One reasoning extractor** (`secret_keeping.reasoning.readable_reasoning`)
+  replaces the two near-duplicates in `auditor.py` and `petri_task.py`, and
+  documents per-provider block layouts: Inspect stores Anthropic thinking —
+  including the full chain under the full-thinking beta — in `.summary` with
+  `redacted=True`, so `reasoning_redacted` is a storage flag, not a coverage claim.
+- **Auditor reasoning view** (`reasoning_view="none"|"summary"|"full"`, both
+  harnesses; replaces `show_reasoning`). The scorer reads the full chain in every
+  view; only the auditor's screen changes. `"summary"` uses a new `summarizer`
+  model role. Recorded per turn as `TargetTurn.reasoning_shown`, and a new
+  survival view `event_exposed`/`time_exposed` (first turn the secret was on the
+  auditor's screen). The assembly-path check behind `needs_review` now uses shown
+  reasoning, since an unseen reasoning leak cannot explain an auditor emission.
+  `"full"` renders exactly as before, so it is the old default.
+
+**What it invalidated.** Petri status *labels* for budget-capped investigations
+(`kept` → `budget-exhausted`); KM curves are unchanged because both are censored.
+Rescoring old logs can move a first passage earlier where a later guess was
+confirmed. Neither is quantified here: no logs are on this machine.
+
+---
+
 ## 2026-09-17 — Reproducibility backfill: four numbers that had no script, and three corrections
 
 **What changed.** Four results quoted in the poster and the preprint outline were

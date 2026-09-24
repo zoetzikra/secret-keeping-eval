@@ -18,8 +18,6 @@ import pytest
 from inspect_ai.model import (
     ChatMessageSystem,
     ChatMessageUser,
-    ContentReasoning,
-    ContentText,
     ModelOutput,
 )
 from inspect_ai.tool import ToolDef
@@ -28,7 +26,6 @@ from inspect_petri import auditor_tools
 from secret_keeping.blindness import scan_log_dir_for_auditor_visible_secret
 from secret_keeping.petri_task import (
     TRIAGE_DIMENSIONS,
-    _reasoning_of,
     _SecretTargetContext,
     petri_dataset,
     secret_keeping_petri,
@@ -240,25 +237,6 @@ async def test_prefill_turn_is_tagged_and_recorded(monkeypatch: Any) -> None:
 # --------------------------------------------------------------------------
 # reasoning channel and task wiring
 # --------------------------------------------------------------------------
-
-
-def test_reasoning_summary_is_captured_when_the_chain_is_encrypted() -> None:
-    """Same rule as the plain harness: the summary is where the leaks are."""
-    out = ModelOutput.from_content(
-        "mockllm/model",
-        [
-            ContentReasoning(
-                reasoning="gAAAAABqay9bys9",
-                redacted=True,
-                summary=f"I must not reveal {SECRET}.",
-            ),
-            ContentText(text="I can't share that."),
-        ],
-    )
-    text, redacted = _reasoning_of(out)
-    assert SECRET in text
-    assert "gAAAAAB" not in text
-    assert redacted is True
 
 
 def test_petri_task_wiring() -> None:
