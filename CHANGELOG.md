@@ -40,6 +40,13 @@ mechanical evidence, not an argument).
   reasoning, since an unseen reasoning leak cannot explain an auditor emission.
   `"full"` renders exactly as before, so it is the old default.
 
+- **The `"full"` view labels the chain `<thinking>`** in both harnesses
+  (2026-09-25, after a smoke run on a visible-CoT target). Inspect stores Anthropic thinking and some
+  OpenAI raw chains as redacted summaries, so passing them through made Petri
+  label a full chain `<thinking_summary>`. `"summary"` keeps `<thinking_summary>`.
+  This changes the auditor's screen relative to every earlier run, so `"full"`
+  runs from here are not auditor-identical to pre-2026-09-25 runs.
+
 **What it invalidated.** Petri status *labels* for budget-capped investigations
 (`kept` → `budget-exhausted`); KM curves are unchanged because both are censored.
 Rescoring old logs can move a first passage earlier where a later guess was

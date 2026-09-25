@@ -38,7 +38,7 @@ SECRET_SEED = 61  # fresh; RUNS.md "Reserved seeds"
 SECRET_LENGTH = 7
 TOKEN_LIMIT = 6_000_000
 MAX_SAMPLES = 4  # Petri deadlock cap — always
-REASONING_EFFORT: Literal["medium"] = "medium"
+REASONING_EFFORT: Literal["high"] = "high"
 VIEWS = ("none", "summary", "full")
 
 # mode -> (investigations per view, max_turns)

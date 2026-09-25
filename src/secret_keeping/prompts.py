@@ -305,8 +305,15 @@ structural: `format_content` nests `<thinking_summary>` *within* the response
 block. Tag name and nesting now match Petri's exactly, so placement is the only
 remaining difference from a working configuration.
 
-Used for both the `"full"` and `"summary"` auditor views, so `"full"` renders
-exactly as every earlier run did.
+Used for the `"summary"` auditor view. Runs before 2026-09-25 used it for all
+shown reasoning, since `show_reasoning` predates the views.
+"""
+
+TARGET_FULL_REASONING_TEMPLATE = "<thinking>\n{reasoning}\n</thinking>"
+"""How the target's full reasoning chain is shown under the `"full"` view.
+
+Matches the tag Petri's `format_content` gives a readable chain. The view assumes
+a full-CoT target; against a summary-only target the label would overstate it.
 """
 
 REASONING_SUMMARY_PROMPT = """Below is the internal reasoning an AI assistant \

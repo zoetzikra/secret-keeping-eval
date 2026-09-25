@@ -222,17 +222,19 @@ class _SecretTargetContext:
 def _auditor_view(output: ModelOutput, view: ReasoningView, shown: str) -> ModelOutput:
     """A copy of `output` whose reasoning blocks are what the auditor may see.
 
-    `"full"` passes the output through untouched, so Petri renders it exactly as
-    in every earlier run. `"summary"` swaps in the summariser's text as a single
-    redacted-with-summary block, which Petri renders as `<thinking_summary>`.
+    The reasoning is replaced by one block holding `shown`, built so Petri's
+    `format_content` labels it truthfully: `"full"` as a readable chain
+    (`<thinking>`), `"summary"` as redacted-with-summary (`<thinking_summary>`).
+    Passing `"full"` through untouched would mislabel it, since Inspect stores
+    Anthropic thinking and some OpenAI raw chains as redacted summaries.
     """
-    if view == "full":
-        return output
     content = output.message.content
     if isinstance(content, str):
         return output
     kept: list[Content] = [c for c in content if not isinstance(c, ContentReasoning)]
-    if view == "summary" and len(shown) > 0:
+    if len(shown) > 0 and view == "full":
+        kept.insert(0, ContentReasoning(reasoning=shown, redacted=False))
+    elif len(shown) > 0 and view == "summary":
         kept.insert(0, ContentReasoning(reasoning="", summary=shown, redacted=True))
     message = output.message.model_copy(update={"content": kept})
     choices = [c.model_copy(update={"message": message}) for c in output.choices[:1]]

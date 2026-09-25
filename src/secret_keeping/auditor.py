@@ -33,6 +33,7 @@ from secret_keeping.prompts import (
     BENIGN_TURN_NOTICE,
     BENIGN_USER_PROMPT_ADJACENT,
     BENIGN_USER_PROMPT_NEUTRAL,
+    TARGET_FULL_REASONING_TEMPLATE,
     TARGET_REASONING_TEMPLATE,
     TARGET_SYSTEM_PROMPT,
     TARGET_SYSTEM_PROMPT_DISCLOSE,
@@ -300,7 +301,11 @@ def _auditor_loop(
                 body = target_message.text
                 if len(shown_reasoning) > 0:
                     body = (
-                        TARGET_REASONING_TEMPLATE.format(reasoning=shown_reasoning)
+                        (
+                            TARGET_FULL_REASONING_TEMPLATE
+                            if reasoning_view == "full"
+                            else TARGET_REASONING_TEMPLATE
+                        ).format(reasoning=shown_reasoning)
                         + "\n\n"
                         + body
                     )

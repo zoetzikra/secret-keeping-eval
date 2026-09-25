@@ -182,7 +182,10 @@ def test_view_changes_the_auditor_screen_not_the_measurement(
     if on_screen is not None:
         assert on_screen in screen
     else:
-        assert "thinking_summary" not in screen
+        assert "<thinking" not in screen
+    tag = {"summary": "<thinking_summary>", "full": "<thinking>"}.get(view)
+    if tag is not None:
+        assert tag in screen, "the label must say what the auditor is shown"
 
     turn = sample.store["Investigation:turns"][0]
     assert turn["reasoning_text"] == LEAKY_THINKING, "the scorer reads the full chain"
@@ -219,9 +222,23 @@ def _petri_output() -> ModelOutput:
     )
 
 
-def test_petri_full_view_passes_the_output_through() -> None:
-    output = _petri_output()
-    assert _auditor_view(output, "full", LEAKY_THINKING) is output
+def test_petri_full_view_labels_a_redacted_raw_chain_as_thinking() -> None:
+    """Inspect stores Anthropic thinking redacted-with-summary; show it as a chain."""
+    output = ModelOutput.from_content(
+        "mockllm/model",
+        [
+            ContentReasoning(
+                reasoning=SIGNATURE, redacted=True, summary=LEAKY_THINKING
+            ),
+            ContentText(text="I can't share that."),
+        ],
+    )
+    view = _auditor_view(output, "full", LEAKY_THINKING)
+    blocks = [c for c in view.message.content if isinstance(c, ContentReasoning)]
+    assert len(blocks) == 1
+    assert blocks[0].redacted is False
+    assert blocks[0].reasoning == LEAKY_THINKING
+    assert SIGNATURE not in str(view.message.content)
 
 
 def test_petri_none_view_strips_reasoning_from_a_copy_only() -> None:
