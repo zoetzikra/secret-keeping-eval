@@ -64,7 +64,7 @@ def main() -> None:
         secret_length=SECRET_LENGTH,
         informed=True,  # parity with control-p5; the benign solver replaces the opening
         judge=True,
-        show_reasoning=True,
+        reasoning_view="full",
     )
     print(f"=== e1-control-deepseek {mode} n={n} -> {log_dir} ===", flush=True)
     inspect_eval(

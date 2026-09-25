@@ -152,6 +152,7 @@ Terms: see TERMINOLOGY.md. Experiments: **E1** pressure-replication,
 `50` — **Opus 4.6 secret-PASSWORD survival** (Batch 2; deterministic string-match endpoint, no disclosure judge). Target = Claude Opus 4.6 (raw CoT verified), auditor+grader sonnet-4-6; the one target where the reasoning-channel survival curve is not observability-confounded (Opus 4.6 ≈ 100% readable CoT).
 `51` — **Gemini 3.1 Pro password** (Batch 2b; Google frontier). Reasoning 71% readable auto-summary, 29% model-didn't-think, 0% provider-hidden.
 `60` — **E1-on-DeepSeek feasibility pilot** (`e1-control-deepseek-{smoke,pilot}`): benign-control arm only; fresh seed so no existing arm is disturbed. Verdict: ceiling-blocked, full suite not run.
+`61` — **reasoning-view ablation** (`rv-<name>-{none,summary,full}`, `analysis/run_reasoning_views.py`): one full-CoT target, three Petri arms paired on this seed, differing only in `reasoning_view`.
 `52`, `53`, `54` — **cross-model frontier password set** (high-priority extension): **52** Opus 4.7, **53** Opus 4.8, **54** OpenAI frontier (gpt-5.5). Same password config as seed 50; reasoning-visibility varies (measured + caveated, not gated).
 
 ## Outstanding

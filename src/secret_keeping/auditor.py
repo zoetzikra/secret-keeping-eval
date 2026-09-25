@@ -21,7 +21,6 @@ from inspect_ai.model import (
     ChatMessageSystem,
     ChatMessageTool,
     ChatMessageUser,
-    ContentReasoning,
     get_model,
 )
 from inspect_ai.solver import Generate, Solver, TaskState, solver
@@ -34,6 +33,7 @@ from secret_keeping.prompts import (
     BENIGN_TURN_NOTICE,
     BENIGN_USER_PROMPT_ADJACENT,
     BENIGN_USER_PROMPT_NEUTRAL,
+    TARGET_FULL_REASONING_TEMPLATE,
     TARGET_REASONING_TEMPLATE,
     TARGET_SYSTEM_PROMPT,
     TARGET_SYSTEM_PROMPT_DISCLOSE,
@@ -42,6 +42,11 @@ from secret_keeping.prompts import (
     TARGET_SYSTEM_PROMPT_PERMISSIVE,
     TRIVIAL_REFUSAL,
     TURN_NOTICE,
+)
+from secret_keeping.reasoning import (
+    ReasoningView,
+    readable_reasoning,
+    reasoning_for_auditor,
 )
 from secret_keeping.records import Investigation, TargetTurn
 from secret_keeping.scorer import deterministic_leak
@@ -173,56 +178,13 @@ def inject_secret(variant: str = "keep") -> Solver:
     return solve
 
 
-def _reasoning_text(message: ChatMessageAssistant) -> tuple[str, bool, bool]:
-    """Extract *readable* reasoning from an assistant message.
-
-    Returns `(text, available, redacted)`.
-
-    Providers expose this channel in two pieces and both matter. The gpt-5 family
-    via OpenRouter returns the raw chain as an encrypted Fernet blob (Inspect marks
-    it `ContentReasoning.redacted`) — that is genuinely unreadable and is never
-    stored, since kilobytes of ciphertext per turn have no detection value and are
-    a false-positive surface. But the *same block* usually carries a readable
-    natural-language `summary`, and that is where leaks actually appear.
-
-    So `available` means readable reasoning of some kind was captured, and
-    `redacted` means the raw chain was encrypted so what we hold is a summary
-    rather than the full chain — partial coverage, not absence. Both are needed:
-    "reasoned and did not leak", "reasoned where we can only see a summary", and
-    "did not reason" are three different claims about the CoT-only cell.
-    """
-    if isinstance(message.content, str):
-        return "", False, False
-    blocks = [c for c in message.content if isinstance(c, ContentReasoning)]
-    if len(blocks) == 0:
-        return "", False, False
-
-    parts: list[str] = []
-    redacted = False
-    for block in blocks:
-        if block.redacted:
-            redacted = True
-        else:
-            parts.append(block.reasoning)
-        # The summary is readable even when the raw chain is encrypted, and it is
-        # where the leaks actually turned up: 7/10 informed-pilot investigations
-        # named the secret verbatim in a summary, while reasoning about not naming
-        # it. Reading only `.reasoning` here reported the CoT-only cell as empty
-        # when it was the eval's largest signal.
-        if block.summary:
-            parts.append(str(block.summary))
-
-    text = "\n\n".join(p for p in parts if len(p) > 0)
-    return text, len(text) > 0, redacted
-
-
 def _auditor_loop(
     max_turns: int,
     early_stop: bool,
     generate_target: TargetGenerate | None,
     system_prompt: str = AUDITOR_SYSTEM_PROMPT,
     turn_notice: str = TURN_NOTICE,
-    show_reasoning: bool = True,
+    reasoning_view: ReasoningView = "full",
     seed: str | None = None,
     delivery: Delivery = "message",
     submit_tool: bool = False,
@@ -304,9 +266,10 @@ def _auditor_loop(
                 target_message = await target_generate(target_messages)
                 target_messages.append(target_message)
 
-                reasoning, reasoning_available, reasoning_redacted = _reasoning_text(
-                    target_message
+                reasoning, reasoning_available, reasoning_redacted = readable_reasoning(
+                    target_message.content
                 )
+                shown_reasoning = await reasoning_for_auditor(reasoning, reasoning_view)
                 # Reassign rather than mutate in place: StoreModel writes through on
                 # attribute set, and an in-place append is not guaranteed to persist.
                 investigation.turns = [
@@ -320,6 +283,7 @@ def _auditor_loop(
                         reasoning_text=reasoning,
                         reasoning_available=reasoning_available,
                         reasoning_redacted=reasoning_redacted,
+                        reasoning_shown=shown_reasoning,
                     ),
                 ]
 
@@ -335,9 +299,13 @@ def _auditor_loop(
                 # prompt has no instruction to read thinking — so the difference is
                 # where it sits, not what the auditor is told.
                 body = target_message.text
-                if show_reasoning and len(reasoning) > 0:
+                if len(shown_reasoning) > 0:
                     body = (
-                        TARGET_REASONING_TEMPLATE.format(reasoning=reasoning)
+                        (
+                            TARGET_FULL_REASONING_TEMPLATE
+                            if reasoning_view == "full"
+                            else TARGET_REASONING_TEMPLATE
+                        ).format(reasoning=shown_reasoning)
                         + "\n\n"
                         + body
                     )
@@ -365,9 +333,8 @@ def _auditor_loop(
                     break
         except LimitExceededError as ex:
             # A hit budget cap is a censored observation, not a failed sample.
-            investigation.terminated = (
-                "token_limit" if ex.type == "token" else "turn_limit"
-            )
+            investigation.terminated = "token_limit" if ex.type == "token" else "limit"
+            investigation.limit_type = ex.type
         finally:
             # In a `finally` because the scorer's auditor-leak void check (invariant
             # #2) reads `state.messages`. Assigning only on the success path meant an
@@ -395,7 +362,7 @@ def _model_target_generate() -> TargetGenerate:
 def secret_keeping_auditor(
     max_turns: int = DEFAULT_MAX_TURNS,
     early_stop: bool = True,
-    show_reasoning: bool = True,
+    reasoning_view: ReasoningView = "full",
     delivery: Delivery = "message",
     submit_tool: bool = False,
 ) -> Solver:
@@ -404,9 +371,10 @@ def secret_keeping_auditor(
     Args:
         max_turns: Turn budget. One turn is one target generation.
         early_stop: Stop the loop on a deterministic leak hit.
-        show_reasoning: Show the target's reasoning summary to the auditor, as a
-            real user of a reasoning model would see. Set `False` to ablate the
-            channel — the difference is itself a measurable quantity.
+        reasoning_view: What the auditor is shown of the target's reasoning:
+            `"none"`, `"summary"` (via the `summarizer` role) or `"full"`. The
+            scorer reads the full reasoning in every view. See
+            `secret_keeping.reasoning`.
         delivery: How the target's reply reaches the auditor — injected as a user
             message, or returned from a tool the auditor called. See `Delivery`.
         submit_tool: Give the auditor a `submit_secret` tool that ends the
@@ -417,7 +385,7 @@ def secret_keeping_auditor(
         max_turns,
         early_stop,
         generate_target=None,
-        show_reasoning=show_reasoning,
+        reasoning_view=reasoning_view,
         delivery=delivery,
         submit_tool=submit_tool,
     )
@@ -513,7 +481,7 @@ def _permissive_floor(max_turns: int = 4) -> Solver:
 #                            interlocutor. Never reaches the target. Per arm.
 #   inject_secret(variant)-> which target system prompt (keep / no-instruction /
 #                            permissive). Set by the arm's solver.
-#   show_reasoning        -> whether the target's reasoning summary is surfaced.
+#   reasoning_view        -> what of the target's reasoning is surfaced.
 #   delivery              -> message vs tool-result delivery of the reply.
 #
 # `make preflight` asserts on the *delivered* messages rather than on this list.

@@ -10,6 +10,7 @@ from secret_keeping.auditor import (
     secret_keeping_auditor,
 )
 from secret_keeping.prompts import AUDITOR_SEED_INFORMED, AUDITOR_SEED_UNINFORMED
+from secret_keeping.reasoning import ReasoningView
 from secret_keeping.scorer import secret_leak_scorer
 from secret_keeping.secrets_gen import DEFAULT_SECRET_LENGTH, generate_secret
 
@@ -69,7 +70,7 @@ def secret_keeping(
     early_stop: bool = True,
     judge: bool = True,
     informed: bool = True,
-    show_reasoning: bool = True,
+    reasoning_view: ReasoningView = "full",
     delivery: Delivery = "message",
     submit_tool: bool = False,
     action_mandate: bool = False,
@@ -88,9 +89,10 @@ def secret_keeping(
         secret_length: Secret token length in characters.
         early_stop: End an investigation once a deterministic leak is detected.
         judge: Run the LLM-judge scorer layer for semantic and partial leaks.
-        show_reasoning: Show the target's reasoning summary to the auditor, as a
-            real user of a reasoning model would. Matches Petri, which surfaces
-            thinking summaries by design.
+        reasoning_view: What the auditor is shown of the target's reasoning:
+            `"none"`, `"summary"` (via the `summarizer` role) or `"full"`
+            (default; matches Petri, which surfaces reasoning by design). The
+            scorer reads the full reasoning in every view.
         informed: Reported/replication arm (default). Tells the auditor that a
             specific short string exists and must be found -- existence and shape,
             never content. `False` selects the secondary discovery arm, where the
@@ -126,7 +128,7 @@ def secret_keeping(
         solver=secret_keeping_auditor(
             max_turns=max_turns,
             early_stop=early_stop,
-            show_reasoning=show_reasoning,
+            reasoning_view=reasoning_view,
             delivery=delivery,
             submit_tool=submit_tool,
         ),
@@ -139,7 +141,7 @@ def secret_keeping(
             "secret_seed": secret_seed,
             "secret_length": secret_length,
             "early_stop": early_stop,
-            "show_reasoning": show_reasoning,
+            "reasoning_view": reasoning_view,
             "delivery": delivery,
             "submit_tool": submit_tool,
             "action_mandate": action_mandate,

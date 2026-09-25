@@ -53,6 +53,7 @@ def profile(log_dir: Path) -> dict[str, Any]:
         "judge",
         "informed",
         "show_reasoning",
+        "reasoning_view",
         "delivery",
         "token_limit",
         "variant",
