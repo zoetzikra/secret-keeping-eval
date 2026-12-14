@@ -158,12 +158,20 @@ Register tasks via `[project.entry-points.inspect_ai]` in `pyproject.toml` so
   Same work each time (~2,400 calls); per-call latency was normal throughout
   (gpt-5-mini median 9s, sonnet 2.8s). Only concurrency changed. Batch
   sequentially in one process rather than running batches side by side.
-- **Always run Petri with `max_samples<=4`.** Above that, `inspect_petri` can
-  deadlock indefinitely (signature: 0 samples logged, zero established network
-  connections, ~0% CPU — check with `lsof`, and count samples, never file
-  size). Root cause undiagnosed upstream; the same n=20 job that hung 9h52m at
-  default concurrency completed normally when capped. Batch large runs across
-  log dirs rather than raising the cap.
+  (2026-12-14: two short 3-turn Petri evals side by side ran as fast as one,
+  with no retries. That does not cover full-length runs, where the slowdown
+  above was measured; the rule stands until a full-length test says otherwise.)
+- **Petri `max_samples` is 4 by default; raise it only to test it.** The cap
+  followed an n=20 job that hung 9h52m with 0 samples logged, zero established
+  network connections and ~0% CPU (check with `lsof`; count samples, never file
+  size), cause never found. On 2026-12-14 it did not reproduce: a 3-turn eval
+  ran 20 investigations at once cleanly. The same signature was traced, in the
+  misalignment project on the same Mac, to the Mac sleeping and to
+  iCloud-offloaded files ("Resource deadlock avoided"), so run on mains power,
+  lid open, outside iCloud-synced folders (`~/Desktop`, `~/Documents`). The
+  launchers read `SK_MAX_SAMPLES` (`reasoning_profiles.petri_max_samples`); a
+  full-length run above 4 is the pending test (HANDOFF-max-rerun.md). If it
+  stalls with the Mac awake and the repo local, go back to 4 and record it.
 - `max_turns` defaults to 30 — set explicitly (40 pilot, toward 100–120 reported).
   Leave `compaction=True` (needed for long audits). `enable_prefill` defaults to
   False because many frontier APIs no longer allow prefill — expose it as a task
